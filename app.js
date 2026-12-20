@@ -2,11 +2,29 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:3,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:4,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
+function applyChristmasUpdate(v){
+ const append=(idx,key,item,beforeId)=>{
+   const arr=v.days[idx][key];
+   if(arr.some(a=>a.id===item.id))return;
+   const pos=beforeId?arr.findIndex(a=>a.id===beforeId):-1;
+   arr.splice(pos<0?arr.length:pos,0,clone(item));
+ };
+ append(2,'activities',polishMarket,'day2-a4');
+ append(4,'activities',pasterka);
+ append(5,'alternatives',christmasMass);
+ v.days[4].summary=clone(days[4].summary);
+ const w=v.days[4].activities.find(a=>a.id==='day4-a3');
+ if(w){const n=days[4].activities.find(a=>a.id===w.id);w.title=clone(n.title);w.note=clone(n.note);}
+ v.days[4].alternatives=v.days[4].alternatives.filter(a=>a.id!=='day4-alt0');
+ v.version=4;
+ return v;
+}
 function migrate(v){
  if(!validState(v))return fresh();
- if(v.version===3)return v;
+ if(v.version===4)return v;
+ if(v.version===3)return applyChristmasUpdate(v);
  if(v.version===2){
    const revised=clone(days[6]), prior=new Map(v.days.flatMap(d=>[...d.activities,...d.alternatives]).map(a=>[a.id,a]));
    revised.activities.forEach(a=>{if(prior.has(a.id))a.done=!!prior.get(a.id).done});
@@ -18,8 +36,7 @@ function migrate(v){
    v.days[7].activities=v.days[7].activities.filter(a=>a.id!=='keys-alternative');
    const ticket=v.tickets.find(r=>r.id==='ksc');
    if(ticket?.status==='consider'&&!ticket.paid)Object.assign(ticket,clone(tickets.find(r=>r.id==='ksc')));
-   v.version=3;
-   return v;
+   return applyChristmasUpdate(v);
  }
  const newState=fresh(), prior=new Map(v.days.flatMap(d=>[...d.activities,...d.alternatives]).map(a=>[a.id,a]));
  newState.lang=v.lang;newState.settings={...defaultSettings,...v.settings};newState.food=v.food;
@@ -35,7 +52,7 @@ function migrate(v){
  const oldTickets=new Map(v.tickets.filter(r=>!r.fixed).map(r=>[r.id,r]));
  newState.tickets=newState.tickets.map(r=>oldTickets.has(r.id)?{...oldTickets.get(r.id),date:['booked','confirmed'].includes(oldTickets.get(r.id).status)?oldTickets.get(r.id).date:r.date}:r);
  newState.tickets.push(...v.tickets.filter(r=>!r.fixed&&!newState.tickets.some(n=>n.id===r.id)));
- return newState;
+ return applyChristmasUpdate(newState);
 }
 function protectReserved(v){
  const fixed=days[3].activities.find(a=>a.fixed), day=v.days[3];
