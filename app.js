@@ -2,8 +2,22 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:4,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:5,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
+function applyMassUpdate(v){
+ const eve=v.days[4], day=v.days[5];
+ const existing=eve.activities.find(a=>a.id===pasterka.id);
+ if(existing)existing.note=clone(pasterka.note);
+ else eve.activities.push(clone(pasterka));
+ if(!eve.alternatives.some(a=>a.id===localPasterka.id)&&!eve.activities.some(a=>a.id===localPasterka.id))eve.alternatives.push(clone(localPasterka));
+ const oldMass=[...day.activities,...day.alternatives].find(a=>a.id===christmasMass.id);
+ day.activities=day.activities.filter(a=>a.id!==christmasMass.id);day.alternatives=day.alternatives.filter(a=>a.id!==christmasMass.id);
+ const at=day.activities.findIndex(a=>a.id==='day5-a3'||a.id==='day5-a4');
+ day.activities.splice(at<0?day.activities.length:at,0,{...clone(christmasMass),done:!!oldMass?.done});
+ const rest=day.activities.find(a=>a.id==='day5-a3');if(rest){rest.time=christmasRest.time;rest.note=clone(christmasRest.note);}
+ const dinner=day.activities.find(a=>a.id==='day5-a4');if(dinner&&dinner.time==='17:30')dinner.time='18:00';
+ day.summary=clone(days[5].summary);v.version=5;return v;
+}
 function applyChristmasUpdate(v){
  const append=(idx,key,item,beforeId)=>{
    const arr=v.days[idx][key];
@@ -18,12 +32,12 @@ function applyChristmasUpdate(v){
  const w=v.days[4].activities.find(a=>a.id==='day4-a3');
  if(w){const n=days[4].activities.find(a=>a.id===w.id);w.title=clone(n.title);w.note=clone(n.note);}
  v.days[4].alternatives=v.days[4].alternatives.filter(a=>a.id!=='day4-alt0');
- v.version=4;
- return v;
+ return applyMassUpdate(v);
 }
 function migrate(v){
  if(!validState(v))return fresh();
- if(v.version===4)return v;
+ if(v.version===5)return v;
+ if(v.version===4)return applyMassUpdate(v);
  if(v.version===3)return applyChristmasUpdate(v);
  if(v.version===2){
    const revised=clone(days[6]), prior=new Map(v.days.flatMap(d=>[...d.activities,...d.alternatives]).map(a=>[a.id,a]));
@@ -112,7 +126,7 @@ function costItems(arr){return arr.filter(x=>x[2]>0)}
 function activityCard(a,i,alt,next){
  const fixed=a.fixed, name=esc(t(a.title)), check=alt?'':'<input type="checkbox" class="check" aria-label="'+esc(tr('Complete ','Ukończ ')+t(a.title))+'" '+(a.done?'checked ':'')+'onchange="toggleActivity('+i+',this.checked)">';
  const d=state.days[dayIndex];let controls='';
- if(alt&&a.id!=='keys-v3-alt1')controls=btn(a.id==='ksc-optional'?tr('Replace Sunday plan','Zastąp plan niedzieli'):a.id==='restore-art-plan'?tr('Restore Wynwood plan','Przywróć plan Wynwood'):tr('Add to day','Dodaj do dnia'),'addAlternative('+i+')','primary')+(editMode?btn(tr('Edit','Edytuj'),'editActivity('+i+',true)')+btn(tr('Remove','Usuń'),'removeActivity('+i+',true)','danger'):'');
+ if(alt&&a.id!=='keys-v3-alt1'&&a.id!=='pasterka-local-alternative')controls=btn(a.id==='ksc-optional'?tr('Replace Sunday plan','Zastąp plan niedzieli'):a.id==='restore-art-plan'?tr('Restore Wynwood plan','Przywróć plan Wynwood'):tr('Add to day','Dodaj do dnia'),'addAlternative('+i+')','primary')+(editMode?btn(tr('Edit','Edytuj'),'editActivity('+i+',true)')+btn(tr('Remove','Usuń'),'removeActivity('+i+',true)','danger'):'');
  else if(editMode&&!fixed)controls=btn(tr('Edit','Edytuj'),'editActivity('+i+')')+btn('↑','moveActivity('+i+',-1)','icon',i===0||d.activities[i-1]?.fixed)+btn('↓','moveActivity('+i+',1)','icon',i===d.activities.length-1||d.activities[i+1]?.fixed)+btn(tr('Move day','Przenieś dzień'),'moveDay('+i+')')+btn(tr('Delete','Usuń'),'removeActivity('+i+',false)','danger');
  const fee=(+a.fee||0),park=(+a.park||0),food=(+a.food||0);
  const costs=costItems([['Admission','Wstęp',fee],['Parking','Parking',park],['Food','Jedzenie',food]]).map(([en,pl,v])=>tr(en,pl)+' '+usd(v)).join(' · ');
