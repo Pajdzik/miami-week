@@ -2,11 +2,25 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:2,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:3,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
 function migrate(v){
  if(!validState(v))return fresh();
- if(v.version===2)return v;
+ if(v.version===3)return v;
+ if(v.version===2){
+   const revised=clone(days[6]), prior=new Map(v.days.flatMap(d=>[...d.activities,...d.alternatives]).map(a=>[a.id,a]));
+   revised.activities.forEach(a=>{if(prior.has(a.id))a.done=!!prior.get(a.id).done});
+   // Preserve custom activities rather than retaining the superseded standard NASA schedule.
+   revised.activities.push(...v.days[6].activities.filter(a=>!String(a.id).startsWith('ksc-')&&!revised.activities.some(n=>n.id===a.id)&&!a.fixed));
+   v.days[6]=revised;
+   v.days[7].alternatives=v.days[7].alternatives.filter(a=>a.id!=='keys-alternative'&&a.id!=='ksc-optional');
+   v.days[7].alternatives.push(clone(days[7].alternatives.find(a=>a.id==='ksc-optional')));
+   v.days[7].activities=v.days[7].activities.filter(a=>a.id!=='keys-alternative');
+   const ticket=v.tickets.find(r=>r.id==='ksc');
+   if(ticket?.status==='consider'&&!ticket.paid)Object.assign(ticket,clone(tickets.find(r=>r.id==='ksc')));
+   v.version=3;
+   return v;
+ }
  const newState=fresh(), prior=new Map(v.days.flatMap(d=>[...d.activities,...d.alternatives]).map(a=>[a.id,a]));
  newState.lang=v.lang;newState.settings={...defaultSettings,...v.settings};newState.food=v.food;
  // Retain local edits on unaffected days; keep the revised fixed block and changed destination dates.
@@ -19,7 +33,7 @@ function migrate(v){
  }
  newState.days.forEach((d,i)=>{if(i!==3){d.activities=d.activities.filter(a=>!a.fixed&&!String(a.id).startsWith('day3-'));d.alternatives=d.alternatives.filter(a=>!a.fixed&&!String(a.id).startsWith('day3-'))}});
  const oldTickets=new Map(v.tickets.filter(r=>!r.fixed).map(r=>[r.id,r]));
- newState.tickets=newState.tickets.map(r=>oldTickets.has(r.id)?{...oldTickets.get(r.id),date:r.date}:r);
+ newState.tickets=newState.tickets.map(r=>oldTickets.has(r.id)?{...oldTickets.get(r.id),date:['booked','confirmed'].includes(oldTickets.get(r.id).status)?oldTickets.get(r.id).date:r.date}:r);
  newState.tickets.push(...v.tickets.filter(r=>!r.fixed&&!newState.tickets.some(n=>n.id===r.id)));
  return newState;
 }
@@ -71,7 +85,7 @@ function parkingCard(){
 function renderPlan(){
  const d=state.days[dayIndex], done=d.activities.filter(a=>a.done).length, next=d.activities.find(a=>!a.done), pct=d.activities.length?100*done/d.activities.length:100;
  const dates=state.days.map((day,i)=>'<button class="day '+(i===dayIndex?'active ':'')+(day.date===today?'today':'')+'" onclick="selectDay('+i+')" aria-label="'+esc(dateFmt(day.date,{weekday:'long',month:'long',day:'numeric'}))+'"><span class="weekday">'+esc(dateFmt(day.date,{weekday:'short'}))+'</span><strong>'+day.date.slice(-2)+'</strong><span class="tiny">'+(day.date===today?tr('Today','Dzisiaj'):day.activities.filter(a=>a.done).length+'/'+day.activities.length)+'</span></button>').join('');
- const route=(!state.settings.lodging||/miami beach|mid.beach/i.test(state.settings.lodging))?t(baseLegs[dayIndex]):tr('Use maps from your current location.','Użyjcie map z aktualnej lokalizacji.');
+ const route=d.title.en===kscDay.title.en?t(B('Mid-Beach → Kennedy Space Center: ~212 mi / 3h 45m each way; allow 4–4.5h.','Mid-Beach–Centrum Kosmiczne: ok. 341 km / 3 godz. 45 min w jedną stronę; zapas 4–4,5 godz.')):(!state.settings.lodging||/miami beach|mid.beach/i.test(state.settings.lodging))?t(baseLegs[dayIndex]):tr('Use maps from your current location.','Użyjcie map z aktualnej lokalizacji.');
  const shortNext=next?'<div class="next-bar"><div><span class="kicker">'+tr('Next','Następne')+'</span><strong>'+esc(next.time)+' · '+esc(t(next.title))+'</strong></div>'+(next.place?link(gm(next.place),tr('Directions','Dojazd'),'btn primary'):'')+'</div>':'';
  $('main').innerHTML='<div class="heading-row" style="align-items:center"><span class="date-label">'+tr('DECEMBER 2026','GRUDZIEŃ 2026')+'</span>'+btn(tr('Today','Dzisiaj'),'setToday()')+'</div><div class="dates">'+dates+'</div><section class="card day-head"><div class="heading-row"><div><div class="kicker">'+esc(dateFmt(d.date,{weekday:'long',month:'long',day:'numeric'}))+'</div><h2>'+esc(t(d.title))+'</h2><div class="muted">'+esc(t(d.area))+'</div></div>'+btn(editMode?tr('Done','Gotowe'):tr('Edit plan','Edytuj plan'),'toggleEdit()',editMode?'primary':'')+'</div><p>'+esc(t(d.summary))+'</p><p class="route-line">🚗 '+esc(route)+'</p>'+shortNext+'<div class="progress" aria-label="'+done+'/'+d.activities.length+'"><i style="width:'+pct+'%"></i></div><div class="row space"><span class="small muted">'+done+'/'+d.activities.length+' '+tr('completed','ukończone')+'</span>'+(editMode?btn(tr('Edit day','Edytuj dzień'),'editDay()'):'')+'</div></section><div class="content-grid"><div><div id="wx"></div>'+(dayIndex===0?parkingCard():'')+'<div class="section-heading"><h3>'+tr('Day plan','Plan dnia')+'</h3>'+(editMode?btn('+ '+tr('Add','Dodaj'),'editActivity(-1)','primary'):'')+'</div>'+(d.activities.length?d.activities.map((a,i)=>activityCard(a,i,false,a===next)).join(''):'<div class="card">'+tr('No activities yet.','Brak atrakcji.')+'</div>')+'</div><aside class="side">'+budgetCard(d)+(d.alternatives.length||editMode?'<div class="section-heading"><h3>'+tr('Alternatives','Alternatywy')+'</h3>'+(editMode?btn('+ '+tr('Add','Dodaj'),'editActivity(-1,true)'):'')+'</div>'+d.alternatives.map((a,i)=>activityCard(a,i,true,false)).join(''):'')+'</aside></div>';
  renderWeather();
@@ -81,7 +95,7 @@ function costItems(arr){return arr.filter(x=>x[2]>0)}
 function activityCard(a,i,alt,next){
  const fixed=a.fixed, name=esc(t(a.title)), check=alt?'':'<input type="checkbox" class="check" aria-label="'+esc(tr('Complete ','Ukończ ')+t(a.title))+'" '+(a.done?'checked ':'')+'onchange="toggleActivity('+i+',this.checked)">';
  const d=state.days[dayIndex];let controls='';
- if(alt)controls=btn(tr('Add to day','Dodaj do dnia'),'addAlternative('+i+')','primary')+(editMode?btn(tr('Edit','Edytuj'),'editActivity('+i+',true)')+btn(tr('Remove','Usuń'),'removeActivity('+i+',true)','danger'):'');
+ if(alt&&a.id!=='keys-v3-alt1')controls=btn(a.id==='ksc-optional'?tr('Replace Sunday plan','Zastąp plan niedzieli'):a.id==='restore-art-plan'?tr('Restore Wynwood plan','Przywróć plan Wynwood'):tr('Add to day','Dodaj do dnia'),'addAlternative('+i+')','primary')+(editMode?btn(tr('Edit','Edytuj'),'editActivity('+i+',true)')+btn(tr('Remove','Usuń'),'removeActivity('+i+',true)','danger'):'');
  else if(editMode&&!fixed)controls=btn(tr('Edit','Edytuj'),'editActivity('+i+')')+btn('↑','moveActivity('+i+',-1)','icon',i===0||d.activities[i-1]?.fixed)+btn('↓','moveActivity('+i+',1)','icon',i===d.activities.length-1||d.activities[i+1]?.fixed)+btn(tr('Move day','Przenieś dzień'),'moveDay('+i+')')+btn(tr('Delete','Usuń'),'removeActivity('+i+',false)','danger');
  const fee=(+a.fee||0),park=(+a.park||0),food=(+a.food||0);
  const costs=costItems([['Admission','Wstęp',fee],['Parking','Parking',park],['Food','Jedzenie',food]]).map(([en,pl,v])=>tr(en,pl)+' '+usd(v)).join(' · ');
@@ -96,7 +110,18 @@ function budgetCard(d){const b=sum(d);const items=costItems([['Admission','Wstę
 function toggleActivity(i,value){state.days[dayIndex].activities[i].done=value;save();renderPlan()}
 function moveActivity(i,dir){let a=state.days[dayIndex].activities,j=i+dir;if(j<0||j>=a.length||a[i].fixed||a[j].fixed)return;[a[i],a[j]]=[a[j],a[i]];save();renderPlan()}
 function removeActivity(i,alt){const a=state.days[dayIndex][alt?'alternatives':'activities'];if(a[i].fixed)return;if(confirm(tr('Remove this activity?','Usunąć tę aktywność?'))){a.splice(i,1);save();renderPlan()}}
-function addAlternative(i){const d=state.days[dayIndex];const a=d.alternatives.splice(i,1)[0];d.activities.push(a);save();renderPlan();toast(tr('Added to the day','Dodano do planu'))}
+function addAlternative(i){const d=state.days[dayIndex], selected=d.alternatives[i];
+ if(selected.id==='ksc-optional'){
+   if(!confirm(tr('Replace Sunday’s Miami plan with the full NASA day trip?','Zastąpić niedzielny plan Miami całodzienną wycieczką do NASA?')))return;
+   const replacement=clone(kscDay);replacement.date=d.date;replacement.previousPlan=clone(d);
+   const back=A('All day','Restore Wynwood day','Przywróć dzień Wynwood','','Return to the previous Sunday plan.','Wróć do poprzedniego planu niedzieli.','','','');back.id='restore-art-plan';
+   replacement.alternatives.push(back);state.days[dayIndex]=replacement;save();renderPlan();return;
+ }
+ if(selected.id==='restore-art-plan'&&d.previousPlan){state.days[dayIndex]=d.previousPlan;save();renderPlan();return}
+ if(selected.id==='keys-v3-alt1'){
+   alert(tr('Move the Keys to Sunday only if needed; use Edit plan to move activities. Check Sunday restaurant hours first.','Przenieście Keys na niedzielę tylko w razie potrzeby; użyjcie Edytuj plan. Najpierw sprawdźcie niedzielne godziny restauracji.'));return;
+ }
+const a=d.alternatives.splice(i,1)[0];d.activities.push(a);save();renderPlan();toast(tr('Added to the day','Dodano do planu'))}
 function modal(title,body,onSubmit){const m=$('modal');$('dialogContent').innerHTML='<div class="heading-row"><h2>'+esc(title)+'</h2>'+btn('✕','closeModal()','icon')+'</div>'+body+'<div class="modal-footer">'+btn(tr('Cancel','Anuluj'),'closeModal()')+'<button type="submit" class="btn primary">'+tr('Save','Zapisz')+'</button></div>';$('dialogForm').onsubmit=e=>{e.preventDefault();onSubmit(Object.fromEntries(new FormData(e.currentTarget)));m.close();save();render();toast(tr('Saved','Zapisano'))};if(!m.open)m.showModal()}
 function closeModal(){$('modal').close()}
 function fld(name,label,value='',type='text',extra=''){return '<div class="field"><label for="f-'+name+'">'+esc(label)+'</label><input id="f-'+name+'" name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></div>'}
