@@ -2,8 +2,27 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:9,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:10,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
+function applyTramDecisionUpdate(v){
+ const d=v.days[2];
+ const revised=[earlyEverglades,sharkWalk,picnicEverglades,miccosukee,oasis];
+ for(const item of revised){
+   for(const list of [d.activities,d.alternatives]){
+     const at=list.findIndex(a=>a.id===item.id);
+     if(at>=0){const old=list[at];list[at]={...clone(item),done:!!old.done};}
+   }
+ }
+ if(!d.activities.some(a=>a.id===tramRide.id)){
+   const at=d.activities.findIndex(a=>a.id===sharkWalk.id);
+   d.activities.splice(at>=0?at+1:Math.min(1,d.activities.length),0,clone(tramRide));
+ }
+ if(![...d.activities,...d.alternatives].some(a=>a.id===miccosukee.id))d.alternatives.unshift(clone(miccosukee));
+ if(![...d.activities,...d.alternatives].some(a=>a.id===oasis.id))d.alternatives.unshift(clone(oasis));
+ d.tramPlan=d.tramPlan||'try';d.summary=clone(walkInSummary);
+ const r=v.tickets.find(a=>a.id==='tram');if(r?.status==='consider'&&!r.paid){r.notes=clone(tramTicket.notes);}
+ v.version=10;return v;
+}
 function applyHardRockUpdate(v){
  const d=v.days[3];
  const prior=d.activities.findIndex(a=>a.id===sawgrass.id);
@@ -21,7 +40,7 @@ function applyHardRockUpdate(v){
    if(item.source?.includes('under-armour-factory-house'))item.source=sawgrass.source;
  }
  d.summary=clone(hardRockDay.summary);
- v.version=9;return v;
+ return applyTramDecisionUpdate(v);
 }
 function applyFoodMapUpdate(v){
  const d=v.days[1];
@@ -125,7 +144,8 @@ function applyChristmasUpdate(v){
 }
 function migrate(v){
  if(!validState(v))return fresh();
- if(v.version===9)return v;
+ if(v.version===10)return v;
+ if(v.version===9)return applyTramDecisionUpdate(v);
  if(v.version===8)return applyHardRockUpdate(v);
  if(v.version===7)return applyFoodMapUpdate(v);
  if(v.version===6)return applyEvergladesUpdate(v);
@@ -209,8 +229,31 @@ function renderPlan(){
  const dates=state.days.map((day,i)=>'<button class="day '+(i===dayIndex?'active ':'')+(day.date===today?'today':'')+'" onclick="selectDay('+i+')" aria-label="'+esc(dateFmt(day.date,{weekday:'long',month:'long',day:'numeric'}))+'"><span class="weekday">'+esc(dateFmt(day.date,{weekday:'short'}))+'</span><strong>'+day.date.slice(-2)+'</strong><span class="tiny">'+(day.date===today?tr('Today','Dzisiaj'):day.activities.filter(a=>a.done).length+'/'+day.activities.length)+'</span></button>').join('');
  const route=d.title.en===kscDay.title.en?t(B('Mid-Beach → Kennedy Space Center: ~212 mi / 3h 45m each way; allow 4–4.5h.','Mid-Beach–Centrum Kosmiczne: ok. 341 km / 3 godz. 45 min w jedną stronę; zapas 4–4,5 godz.')):(!state.settings.lodging||/miami beach|mid.beach/i.test(state.settings.lodging))?t(baseLegs[dayIndex]):tr('Use maps from your current location.','Użyjcie map z aktualnej lokalizacji.');
  const shortNext=next?'<div class="next-bar"><div><span class="kicker">'+tr('Next','Następne')+'</span><strong>'+esc(next.time)+' · '+esc(t(next.title))+'</strong></div>'+(next.place?link(gm(next.place),tr('Directions','Dojazd'),'btn primary'):'')+'</div>':'';
- $('main').innerHTML='<div class="heading-row" style="align-items:center"><span class="date-label">'+tr('DECEMBER 2026','GRUDZIEŃ 2026')+'</span>'+btn(tr('Today','Dzisiaj'),'setToday()')+'</div><div class="dates">'+dates+'</div><section class="card day-head"><div class="heading-row"><div><div class="kicker">'+esc(dateFmt(d.date,{weekday:'long',month:'long',day:'numeric'}))+'</div><h2>'+esc(t(d.title))+'</h2><div class="muted">'+esc(t(d.area))+'</div></div>'+btn(editMode?tr('Done','Gotowe'):tr('Edit plan','Edytuj plan'),'toggleEdit()',editMode?'primary':'')+'</div><p>'+esc(t(d.summary))+'</p><p class="route-line">🚗 '+esc(route)+'</p>'+shortNext+'<div class="progress" aria-label="'+done+'/'+d.activities.length+'"><i style="width:'+pct+'%"></i></div><div class="row space"><span class="small muted">'+done+'/'+d.activities.length+' '+tr('completed','ukończone')+'</span>'+(editMode?btn(tr('Edit day','Edytuj dzień'),'editDay()'):'')+'</div></section><div class="content-grid'+(d.alternatives.length||editMode?'':' no-alternatives')+'"><div><div id="wx"></div>'+(dayIndex===0?parkingCard():'')+'<div class="section-heading"><h3>'+tr('Day plan','Plan dnia')+'</h3>'+(editMode?btn('+ '+tr('Add','Dodaj'),'editActivity(-1)','primary'):'')+'</div>'+(d.activities.length?d.activities.map((a,i)=>activityCard(a,i,false,a===next)).join(''):'<div class="card">'+tr('No activities yet.','Brak atrakcji.')+'</div>')+'</div>'+(d.alternatives.length||editMode?'<aside class="side">'+'<div class="section-heading"><h3>'+tr('Alternatives','Alternatywy')+'</h3>'+(editMode?btn('+ '+tr('Add','Dodaj'),'editActivity(-1,true)'):'')+'</div>'+d.alternatives.map((a,i)=>activityCard(a,i,true,false)).join('')+'</aside>':'')+'</div>';
+ $('main').innerHTML='<div class="heading-row" style="align-items:center"><span class="date-label">'+tr('DECEMBER 2026','GRUDZIEŃ 2026')+'</span>'+btn(tr('Today','Dzisiaj'),'setToday()')+'</div><div class="dates">'+dates+'</div><section class="card day-head"><div class="heading-row"><div><div class="kicker">'+esc(dateFmt(d.date,{weekday:'long',month:'long',day:'numeric'}))+'</div><h2>'+esc(t(d.title))+'</h2><div class="muted">'+esc(t(d.area))+'</div></div>'+btn(editMode?tr('Done','Gotowe'):tr('Edit plan','Edytuj plan'),'toggleEdit()',editMode?'primary':'')+'</div><p>'+esc(t(d.summary))+'</p><p class="route-line">🚗 '+esc(route)+'</p>'+shortNext+'<div class="progress" aria-label="'+done+'/'+d.activities.length+'"><i style="width:'+pct+'%"></i></div><div class="row space"><span class="small muted">'+done+'/'+d.activities.length+' '+tr('completed','ukończone')+'</span>'+(editMode?btn(tr('Edit day','Edytuj dzień'),'editDay()'):'')+'</div></section><div class="content-grid'+(d.alternatives.length||editMode?'':' no-alternatives')+'"><div><div id="wx"></div>'+(dayIndex===0?parkingCard():'')+(d.date==='2026-12-22'?tramDecisionCard(d):'')+'<div class="section-heading"><h3>'+tr('Day plan','Plan dnia')+'</h3>'+(editMode?btn('+ '+tr('Add','Dodaj'),'editActivity(-1)','primary'):'')+'</div>'+(d.activities.length?d.activities.map((a,i)=>activityCard(a,i,false,a===next)).join(''):'<div class="card">'+tr('No activities yet.','Brak atrakcji.')+'</div>')+'</div>'+(d.alternatives.length||editMode?'<aside class="side">'+'<div class="section-heading"><h3>'+tr('Alternatives','Alternatywy')+'</h3>'+(editMode?btn('+ '+tr('Add','Dodaj'),'editActivity(-1,true)'):'')+'</div>'+d.alternatives.map((a,i)=>activityCard(a,i,true,false)).join('')+'</aside>':'')+'</div>';
  renderWeather();
+}
+function tramDecisionCard(d){
+ const plan=d.tramPlan||'try';
+ return '<section class="card tram-decision"><h3>'+tr('Tram ticket decision','Decyzja o biletach na tramwaj')+'</h3><p class="small">'+(plan==='airboat'?tr('Plan B active: wildlife walk and Miccosukee.','Aktywny plan B: spacer i Miccosukee.'):plan==='tram'?tr('Plan A active: follow your actual tram departure time.','Aktywny plan A: dostosujcie się do godziny odjazdu.'):tr('Ask for four walk-in tickets at 8:30. Choose the route once you know.','Zapytajcie o cztery bilety o 8:30. Wybierzcie trasę po decyzji.'))+'</p><div class="row tram-choices">'+btn(tr('Tickets secured','Mamy bilety'),"chooseTramPlan('tram')",plan==='tram'?'primary':'')+btn(tr('No tram → airboat','Brak tramwaju → airboat'),"chooseTramPlan('airboat')",plan==='airboat'?'primary':'')+'</div></section>';
+}
+function chooseTramPlan(plan){
+ const d=state.days[dayIndex];if(d.date!=='2026-12-22'||!['tram','airboat'].includes(plan))return;
+ if(d.tramPlan===plan)return;
+ // Keep branch activities (including edits and completion) when they are moved off the active schedule.
+ const extract=(id)=>{const i=d.activities.findIndex(x=>x.id===id);return i>=0?d.activities.splice(i,1)[0]:null;};
+ const extractAlt=(id)=>{const i=d.alternatives.findIndex(x=>x.id===id);return i>=0?d.alternatives.splice(i,1)[0]:null;};
+ const ride=extract(tramRide.id)||d.savedTramRide||clone(tramRide);
+ const wildlife=extract(safeWildlife.id)||d.savedWildlifeWalk||clone(safeWildlife);
+ const air=extract(miccosukee.id)||extractAlt(miccosukee.id)||clone(miccosukee);
+ d.savedTramRide=ride;d.savedWildlifeWalk=wildlife;
+ const counter=d.activities.findIndex(a=>a.id===sharkWalk.id);
+ const at=counter>=0?counter+1:Math.min(1,d.activities.length);
+ if(plan==='airboat'){
+   air.time=pivotAirboatTime;d.activities.splice(at,0,wildlife,air);
+ }else{
+   air.time=optionalAirboatTime;d.activities.splice(at,0,ride);d.alternatives.unshift(air);
+ }
+ d.tramPlan=plan;save();renderPlan();toast(plan==='airboat'?tr('Switched to Plan B','Przełączono na plan B'):tr('Switched to Plan A','Przełączono na plan A'));
 }
 function toggleEdit(){editMode=!editMode;renderPlan()}
 function costItems(arr){return arr.filter(x=>x[2]>0)}
@@ -240,7 +283,13 @@ function addAlternative(i){const d=state.days[dayIndex], selected=d.alternatives
  if(selected.id==='keys-v3-alt1'){
    alert(tr('Move the Keys to Sunday only if needed; use Edit plan to move activities. Check Sunday restaurant hours first.','Przenieście Keys na niedzielę tylko w razie potrzeby; użyjcie Edytuj plan. Najpierw sprawdźcie niedzielne godziny restauracji.'));return;
  }
-const a=d.alternatives.splice(i,1)[0];d.activities.push(a);save();renderPlan();toast(tr('Added to the day','Dodano do planu'))}
+const a=d.alternatives.splice(i,1)[0];
+ if(d.date==='2026-12-22'&&a.id===oasis.id){
+   const airAt=d.activities.findIndex(x=>x.id===miccosukee.id),lunchAt=d.activities.findIndex(x=>x.id===picnicEverglades.id);
+   a.time=d.tramPlan==='airboat'?'10:00 (optional)':'After tram (if time)';
+   if(d.tramPlan==='airboat'&&airAt>=0)d.activities[airAt].time='11:00–13:00 (approx.)';
+   d.activities.splice(airAt>=0?airAt:lunchAt>=0?lunchAt:d.activities.length,0,a);
+ }else d.activities.push(a);save();renderPlan();toast(tr('Added to the day','Dodano do planu'))}
 function modal(title,body,onSubmit){const m=$('modal');$('dialogContent').innerHTML='<div class="heading-row"><h2>'+esc(title)+'</h2>'+btn('✕','closeModal()','icon')+'</div>'+body+'<div class="modal-footer">'+btn(tr('Cancel','Anuluj'),'closeModal()')+'<button type="submit" class="btn primary">'+tr('Save','Zapisz')+'</button></div>';$('dialogForm').onsubmit=e=>{e.preventDefault();onSubmit(Object.fromEntries(new FormData(e.currentTarget)));m.close();save();render();toast(tr('Saved','Zapisano'))};if(!m.open)m.showModal()}
 function closeModal(){$('modal').close()}
 function fld(name,label,value='',type='text',extra=''){return '<div class="field"><label for="f-'+name+'">'+esc(label)+'</label><input id="f-'+name+'" name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></div>'}
