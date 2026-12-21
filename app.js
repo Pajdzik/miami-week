@@ -2,8 +2,32 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:7,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:8,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
+function applyFoodMapUpdate(v){
+ const d=v.days[1];
+ const revised=[cubatonBreakfast,artDecoAfterBreakfast,southBeachLunch,southBeachPointe];
+ for(const item of revised){
+   for(const list of [d.activities,d.alternatives]){
+     const at=list.findIndex(a=>a.id===item.id);
+     if(at<0)continue;
+     const old=list[at];
+     if(item.id===cubatonBreakfast.id)list[at]={...clone(item),done:!!old.done};
+     else {
+       // Keep custom notes and activities; adjust only the established default route fields.
+       if(item.id===artDecoAfterBreakfast.id && old.travel?.en?.includes("Walk north from 7th St")){
+         Object.assign(old,{travel:clone(item.travel),walk:item.walk,time:old.time==="10:00"?item.time:old.time});
+       }else if(item.id===southBeachLunch.id && old.travel?.en?.includes("Ocean Drive")){
+         Object.assign(old,{travel:clone(item.travel),walk:item.walk,time:old.time==="12:30"?item.time:old.time});
+       }else if(item.id===southBeachPointe.id && old.travel?.en?.includes("7th St")){
+         Object.assign(old,{travel:clone(item.travel),walk:item.walk});
+       }
+     }
+   }
+ }
+ if(![...d.activities,...d.alternatives].some(a=>a.id===cubatonBreakfast.id))d.activities.unshift(clone(cubatonBreakfast));
+ v.version=8;return v;
+}
 function applyEvergladesUpdate(v){
  const d=v.days[2], revised=[earlyEverglades,sharkWalk,picnicEverglades,miccosukee,evergladesDinner];
  for(const item of revised){
@@ -16,7 +40,7 @@ function applyEvergladesUpdate(v){
  if(![...d.activities,...d.alternatives].some(a=>a.id===oasis.id))d.alternatives.unshift(clone(oasis));
  d.summary=clone(evergladesDay.summary);
  const r=v.tickets.find(a=>a.id==='tram');if(r?.status==='consider'&&!r.paid){r.time=tramTicket.time;r.notes=clone(tramTicket.notes);}
- v.version=7;return v;
+ return applyFoodMapUpdate(v);
 }
 function applyShoppingUpdate(v){
  const copy=clone;
@@ -82,7 +106,8 @@ function applyChristmasUpdate(v){
 }
 function migrate(v){
  if(!validState(v))return fresh();
- if(v.version===7)return v;
+ if(v.version===8)return v;
+ if(v.version===7)return applyFoodMapUpdate(v);
  if(v.version===6)return applyEvergladesUpdate(v);
  if(v.version===5)return applyShoppingUpdate(v);
  if(v.version===4)return applyMassUpdate(v);
@@ -152,8 +177,8 @@ function render(){
  document.documentElement.lang=state.lang;
  $('subtitle').textContent=tr('December 20–28, 2026 · 4 adults · rental car','20–28 grudnia 2026 · 4 dorosłych · wynajęte auto');
  $('en').classList.toggle('active',state.lang==='en');$('pl').classList.toggle('active',state.lang==='pl');
- $('tabs').innerHTML=[['plan','Itinerary','Plan'],['week','Overview','Przegląd'],['tickets','Bookings','Rezerwacje'],['food','Food','Kuchnia'],['settings','Trip','Podróż']].map(([key,en,pl])=>'<button class="'+(key===tab?'active':'')+'" onclick="go(\''+key+'\')">'+tr(en,pl)+'</button>').join('');
- if(tab==='plan')renderPlan();else if(tab==='week')renderWeek();else if(tab==='tickets')renderTickets();else if(tab==='food')renderFood();else renderSettings();
+ $('tabs').innerHTML=[['plan','Itinerary','Plan'],['week','Overview','Przegląd'],['tickets','Bookings','Rezerwacje'],['food','Food','Kuchnia'],['foodmap','Food map','Mapa jedzenia'],['settings','Trip','Podróż']].map(([key,en,pl])=>'<button class="'+(key===tab?'active':'')+'" onclick="go(\''+key+'\')">'+tr(en,pl)+'</button>').join('');
+ if(tab==='plan')renderPlan();else if(tab==='week')renderWeek();else if(tab==='tickets')renderTickets();else if(tab==='food')renderFood();else if(tab==='foodmap')renderFoodMap();else renderSettings();
  $('footer').innerHTML=tr('EST · Costs and travel times are estimates.','EST · Koszty i czasy przejazdów to szacunki.')+'<br>'+tr('Progress stays on this device.','Postępy zapisują się na tym urządzeniu.');
 }
 function parkingCard(){

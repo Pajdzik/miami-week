@@ -269,3 +269,19 @@ const homeParking=[
  {name:"Collins Park Garage (G12)",place:"340 23rd Street, Miami Beach FL",note:B("Best overnight option · covered, 516 spaces, open 24/7. $15 for 8–15 hours, $20 max/24h. About 8–10 min on foot from the 26th Street area. No free in/out; pay per stay.","Najlepszy na noc · kryty, 516 miejsc, czynny 24/7. $15 za 8–15 godz., $20 maks./24h. Ok. 8–10 min pieszo z okolicy 26th St. Opłata przy każdym wyjeździe."),source:S.parking},
  {name:"Municipal Lot P55",place:"2660 Collins Avenue, Miami Beach FL",note:B("Closest for quick stops · $2/hr, 9 AM–3 AM. Third-party listing shows a 3-hour limit; check posted signs. Do not assume overnight parking is allowed.","Najbliższy na krótki postój · $2/h, 9–3. Według wykazu limit 3 godz.; sprawdźcie znaki. Nie zakładajcie postoju całonocnego."),source:"https://www.miamibeachfl.gov/city-hall/parking/parking-meter-rates/"}
 ];
+
+// Dec 21: breakfast changed at the traveler's request. Continue south rather than retracing the old route.
+const southBeachDay=days[1], cubatonBreakfast=southBeachDay.activities.find(a=>a.id==="day1-a0");
+Object.assign(cubatonBreakfast,{
+ time:"10:30",title:B("Breakfast: Cubatón","Śniadanie: Cubatón"),
+ place:"Cubatón Sandwich Shop, 413 15th St, Miami Beach FL",
+ note:B("Open daily 9 AM–6 PM. Try the classic Cubano, pan con timba (guava and cheese), tostada and cafecito. If driving, park once at the 16th Street/Anchor Garage, 1557 Washington Ave; check posted rates. Or walk from Mid-Beach.","Codziennie 9–18. Spróbujcie Cubano, pan con timba (gujawa i ser), tostady i cafecito. Jeśli jedziecie autem, garaż 16th Street/Anchor, 1557 Washington Ave; sprawdźcie stawki na miejscu. Można też przejść z Mid-Beach."),
+ travel:B("16th Street Garage → Cubatón: ~4 min on foot","Garaż 16th Street–Cubatón: ok. 4 min pieszo"),
+ walk:"0.34 km",park:0,food:60,source:"https://cubatonsandwichshop.com/"
+});
+const artDecoAfterBreakfast=southBeachDay.activities.find(a=>a.id==="day1-a1");
+Object.assign(artDecoAfterBreakfast,{time:"11:15",travel:B("Cubatón → Ocean Drive & Art Deco Center; walk south via Española Way (~13 min direct, longer with stops).","Cubatón–Ocean Drive i Art Deco Center; pieszo na południe przez Española Way (ok. 13 min bez przystanków)."),walk:"1.1–2 km"});
+const southBeachLunch=southBeachDay.activities.find(a=>a.id==="day1-a2");
+Object.assign(southBeachLunch,{time:"13:00",travel:B("Art Deco Welcome Center → Puerto Sagua (~7 min on foot)","Art Deco Welcome Center–Puerto Sagua (ok. 7 min pieszo)"),walk:"0.6 km"});
+const southBeachPointe=southBeachDay.activities.find(a=>a.id==="day1-a3");
+Object.assign(southBeachPointe,{travel:B("Puerto Sagua → South Pointe Park (~18 min on foot). Return north by trolley or walk, or collect the car first if tired.","Puerto Sagua–South Pointe Park (ok. 18 min pieszo). Wracajcie na północ bezpłatnym trolley lub pieszo; jeśli zmęczeni, najpierw odbierzcie auto."),walk:"1.5 km"});
