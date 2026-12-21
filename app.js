@@ -2,8 +2,40 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:5,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:6,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
+function applyShoppingUpdate(v){
+ const copy=clone;
+ const add=(idx,key,item,before)=>{
+   const d=v.days[idx],arr=d[key],other=d[key==='activities'?'alternatives':'activities'];
+   if(arr.some(a=>a.id===item.id)||other.some(a=>a.id===item.id))return;
+   const at=before?arr.findIndex(a=>a.id===before):-1;
+   arr.splice(at<0?arr.length:at,0,copy(item));
+ };
+ const day3=v.days[3],dinnerIdx=day3.activities.findIndex(a=>a.id==='day3-a3');
+ if(dinnerIdx>=0){const old=day3.activities[dinnerIdx];day3.activities.splice(dinnerIdx,1,{...copy(sawgrass),done:false});if(!day3.alternatives.some(a=>a.id===oldDinner.id))day3.alternatives.push({...old,id:oldDinner.id,time:oldDinner.time});}
+ else add(3,'activities',sawgrass);
+ day3.summary=copy(days[3].summary);
+ add(4,'alternatives',goodwill);
+ const x=v.days[5],former=[...x.activities,...x.alternatives].find(a=>a.id===water.id);
+ x.activities=x.activities.filter(a=>a.id!==water.id);
+ x.alternatives=x.alternatives.filter(a=>a.id!==water.id);
+ for(const item of [localBeach,localPicnic]){
+   const i=x.activities.findIndex(a=>a.id===item.id);
+   if(i>=0){const old=x.activities.splice(i,1)[0];if(!x.alternatives.some(a=>a.id===item.id))x.alternatives.unshift({...old,time:item.time});}
+ }
+ const breakfast=x.activities.find(a=>a.id===christmasBreakfast.id);
+ if(breakfast&&breakfast.time==='09:00'){breakfast.time=christmasBreakfast.time;breakfast.note=copy(christmasBreakfast.note);}
+ const massAt=x.activities.findIndex(a=>a.id===christmasMass.id);
+ x.activities.splice(massAt<0?Math.min(1,x.activities.length):massAt,0,{...copy(water),done:!!former?.done});
+ x.summary=copy(days[5].summary);x.area=copy(days[5].area);
+ add(7,'activities',thriftBiscayne,design.id);
+ const dd=v.days[7].activities.find(a=>a.id===design.id);if(dd&&dd.time==='14:00'){dd.time=design.time;dd.travel=copy(design.travel);}
+ add(7,'alternatives',thriftNorth);add(7,'alternatives',dolphin);
+ v.days[7].summary=copy(days[7].summary);
+ for(const ticket of [waterTicket,tramTicket]){const r=v.tickets.find(a=>a.id===ticket.id);if(r?.status==='consider'&&!r.paid){r.notes=copy(ticket.notes);if(!r.time)r.time=ticket.time;}}
+ v.version=6;return v;
+}
 function applyMassUpdate(v){
  const eve=v.days[4], day=v.days[5];
  const existing=eve.activities.find(a=>a.id===pasterka.id);
@@ -16,7 +48,7 @@ function applyMassUpdate(v){
  day.activities.splice(at<0?day.activities.length:at,0,{...clone(christmasMass),done:!!oldMass?.done});
  const rest=day.activities.find(a=>a.id==='day5-a3');if(rest){rest.time=christmasRest.time;rest.note=clone(christmasRest.note);}
  const dinner=day.activities.find(a=>a.id==='day5-a4');if(dinner&&dinner.time==='17:30')dinner.time='18:00';
- day.summary=clone(days[5].summary);v.version=5;return v;
+ day.summary=clone(days[5].summary);return applyShoppingUpdate(v);
 }
 function applyChristmasUpdate(v){
  const append=(idx,key,item,beforeId)=>{
@@ -36,7 +68,8 @@ function applyChristmasUpdate(v){
 }
 function migrate(v){
  if(!validState(v))return fresh();
- if(v.version===5)return v;
+ if(v.version===6)return v;
+ if(v.version===5)return applyShoppingUpdate(v);
  if(v.version===4)return applyMassUpdate(v);
  if(v.version===3)return applyChristmasUpdate(v);
  if(v.version===2){
