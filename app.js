@@ -2,8 +2,27 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:8,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:9,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
+function applyHardRockUpdate(v){
+ const d=v.days[3];
+ const prior=d.activities.findIndex(a=>a.id===sawgrass.id);
+ if(![...d.activities,...d.alternatives].some(a=>a.id===hardRockEvening.id)){
+   const reserved=d.activities.findIndex(a=>a.fixed);
+   d.activities.splice(prior>=0?prior:(reserved>=0?reserved+1:d.activities.length),0,clone(hardRockEvening));
+ }
+ // Update the standard outlet stop without losing completion or local custom edits.
+ for(const list of [d.activities,d.alternatives]){
+   const item=list.find(a=>a.id===sawgrass.id);
+   if(!item)continue;
+   if(item.time===oldSawgrassFields.time)item.time=sawgrass.time;
+   if(item.note?.en===oldSawgrassFields.note.en)item.note=clone(sawgrass.note);
+   if(item.travel?.en===oldSawgrassFields.travel.en)item.travel=clone(sawgrass.travel);
+   if(item.source?.includes('under-armour-factory-house'))item.source=sawgrass.source;
+ }
+ d.summary=clone(hardRockDay.summary);
+ v.version=9;return v;
+}
 function applyFoodMapUpdate(v){
  const d=v.days[1];
  const revised=[cubatonBreakfast,artDecoAfterBreakfast,southBeachLunch,southBeachPointe];
@@ -26,7 +45,7 @@ function applyFoodMapUpdate(v){
    }
  }
  if(![...d.activities,...d.alternatives].some(a=>a.id===cubatonBreakfast.id))d.activities.unshift(clone(cubatonBreakfast));
- v.version=8;return v;
+ return applyHardRockUpdate(v);
 }
 function applyEvergladesUpdate(v){
  const d=v.days[2], revised=[earlyEverglades,sharkWalk,picnicEverglades,miccosukee,evergladesDinner];
@@ -106,7 +125,8 @@ function applyChristmasUpdate(v){
 }
 function migrate(v){
  if(!validState(v))return fresh();
- if(v.version===8)return v;
+ if(v.version===9)return v;
+ if(v.version===8)return applyHardRockUpdate(v);
  if(v.version===7)return applyFoodMapUpdate(v);
  if(v.version===6)return applyEvergladesUpdate(v);
  if(v.version===5)return applyShoppingUpdate(v);
