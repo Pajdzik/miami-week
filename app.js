@@ -2,7 +2,7 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:10,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:11,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
 function applyTramDecisionUpdate(v){
  const d=v.days[2];
@@ -142,7 +142,23 @@ function applyChristmasUpdate(v){
  v.days[4].alternatives=v.days[4].alternatives.filter(a=>a.id!=='day4-alt0');
  return applyMassUpdate(v);
 }
+function applyBreakfastUpdate(v){
+ const d=v.days[2];
+ const list=[d.activities,d.alternatives].find(items=>items.some(a=>a.id===earlyEverglades.id));
+ if(list){
+   const at=list.findIndex(a=>a.id===earlyEverglades.id);
+   list[at]={...list[at],...clone(earlyEverglades),done:!!list[at].done};
+ }else d.activities.unshift(clone(earlyEverglades));
+ if(d.summary?.en===previousWalkInSummary.en)d.summary=clone(walkInSummary);
+ v.version=11;
+ return v;
+}
 function migrate(v){
+ if(validState(v)&&v.version===11)return v;
+ const updated=migratePrevious(v);
+ return updated.version===11?updated:applyBreakfastUpdate(updated);
+}
+function migratePrevious(v){
  if(!validState(v))return fresh();
  if(v.version===10)return v;
  if(v.version===9)return applyTramDecisionUpdate(v);
