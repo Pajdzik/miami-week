@@ -2,7 +2,7 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:11,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:12,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
 function applyTramDecisionUpdate(v){
  const d=v.days[2];
@@ -153,10 +153,38 @@ function applyBreakfastUpdate(v){
  v.version=11;
  return v;
 }
+function applyCutoffUpdate(v){
+ const d=v.days[2], lists=[d.activities,d.alternatives];
+ const replace=(item)=>{
+   for(const list of lists){
+     const at=list.findIndex(x=>x.id===item.id);
+     if(at>=0)list[at]={...list[at],...clone(item),done:!!list[at].done};
+   }
+ };
+ for(const item of [sharkWalk,tramRide,safeWildlife,picnicEverglades,oasis])replace(item);
+ if(d.savedTramRide)d.savedTramRide={...d.savedTramRide,...clone(tramRide),done:!!d.savedTramRide.done};
+ if(d.savedWildlifeWalk)d.savedWildlifeWalk={...d.savedWildlifeWalk,...clone(safeWildlife),done:!!d.savedWildlifeWalk.done};
+ if(!lists.some(l=>l.some(x=>x.id===safeWildlife.id))){
+   const index=d.activities.findIndex(x=>x.id===sharkWalk.id);
+   d.activities.splice(index>=0?index+1:Math.min(1,d.activities.length),0,{...clone(safeWildlife),done:!!d.savedWildlifeWalk?.done});
+ }
+ if(!lists.some(l=>l.some(x=>x.id===kirbyWalk.id)))d.alternatives.unshift(clone(kirbyWalk));
+ if(d.tramPlan==='airboat'){
+   const boat=d.activities.find(x=>x.id===miccosukee.id);
+   if(boat&&boat.time==='09:45–11:45 (approx.)')boat.time=pivotAirboatTime;
+ }
+ if([preCutoffSummary.en,previousWalkInSummary.en,walkInSummary.en].includes(d.summary?.en))d.summary=clone(walkInSummary);
+ const ticket=v.tickets.find(x=>x.id===tramTicket.id);
+ if(ticket?.status==='consider'&&!ticket.paid)ticket.notes=clone(tramTicket.notes);
+ v.version=12;
+ return v;
+}
 function migrate(v){
- if(validState(v)&&v.version===11)return v;
+ if(!validState(v))return fresh();
+ if(v.version===12)return v;
+ if(v.version===11)return applyCutoffUpdate(v);
  const updated=migratePrevious(v);
- return updated.version===11?updated:applyBreakfastUpdate(updated);
+ return applyCutoffUpdate(updated.version===10?applyBreakfastUpdate(updated):updated);
 }
 function migratePrevious(v){
  if(!validState(v))return fresh();
@@ -250,26 +278,34 @@ function renderPlan(){
 }
 function tramDecisionCard(d){
  const plan=d.tramPlan||'try';
- return '<section class="card tram-decision"><h3>'+tr('Tram ticket decision','Decyzja o biletach na tramwaj')+'</h3><p class="small">'+(plan==='airboat'?tr('Plan B active: wildlife walk and Miccosukee.','Aktywny plan B: spacer i Miccosukee.'):plan==='tram'?tr('Plan A active: follow your actual tram departure time.','Aktywny plan A: dostosujcie się do godziny odjazdu.'):tr('Ask for four walk-in tickets at 8:30. Choose the route once you know.','Zapytajcie o cztery bilety o 8:30. Wybierzcie trasę po decyzji.'))+'</p><div class="row tram-choices">'+btn(tr('Tickets secured','Mamy bilety'),"chooseTramPlan('tram')",plan==='tram'?'primary':'')+btn(tr('No tram → airboat','Brak tramwaju → airboat'),"chooseTramPlan('airboat')",plan==='airboat'?'primary':'')+'</div></section>';
+ const message=plan==='airboat'?tr('Plan B: Miccosukee after the short walk.','Plan B: Miccosukee po krótkim spacerze.'):plan==='late'?tr('Airboat first only with confirmed late tickets and enough time to re-enter Shark Valley 1.5–2 hours before the tram.','Airboat przed tramwajem tylko z potwierdzonymi późnymi biletami i powrotem pod bramę Shark Valley 1,5–2 godz. wcześniej.'):plan==='tram'?tr('Plan A: follow the confirmed departure; check in 30 min early.','Plan A: według potwierdzonej godziny; odprawa 30 min wcześniej.'):tr('Ask at 8:30; recheck at 9:00. No confirmed tickets by 9:15? Switch to Miccosukee.','Zapytajcie o 8:30 i ponownie o 9:00. Brak potwierdzonych biletów do 9:15? Wybierzcie Miccosukee.');
+ return '<section class="card tram-decision"><h3>'+tr('Tram decision · 9:15 cutoff','Decyzja o tramwaju · do 9:15')+'</h3><p class="small">'+message+'</p><div class="row tram-choices">'+btn(tr('Tram tickets','Mamy bilety'),"chooseTramPlan('tram')",plan==='tram'?'primary':'')+btn(tr('Late tram → airboat first','Późny tramwaj → najpierw airboat'),"chooseTramPlan('late')",plan==='late'?'primary':'')+btn(tr('No tram → airboat','Brak tramwaju → airboat'),"chooseTramPlan('airboat')",plan==='airboat'?'primary':'')+'</div></section>';
 }
 function chooseTramPlan(plan){
- const d=state.days[dayIndex];if(d.date!=='2026-12-22'||!['tram','airboat'].includes(plan))return;
+ const d=state.days[dayIndex];if(d.date!=='2026-12-22'||!['tram','late','airboat'].includes(plan))return;
  if(d.tramPlan===plan)return;
  // Keep branch activities (including edits and completion) when they are moved off the active schedule.
  const extract=(id)=>{const i=d.activities.findIndex(x=>x.id===id);return i>=0?d.activities.splice(i,1)[0]:null;};
  const extractAlt=(id)=>{const i=d.alternatives.findIndex(x=>x.id===id);return i>=0?d.alternatives.splice(i,1)[0]:null;};
- const ride=extract(tramRide.id)||d.savedTramRide||clone(tramRide);
- const wildlife=extract(safeWildlife.id)||d.savedWildlifeWalk||clone(safeWildlife);
+ const ride=extract(tramRide.id)||extractAlt(tramRide.id)||d.savedTramRide||clone(tramRide);
+ const wildlife=extract(safeWildlife.id)||extractAlt(safeWildlife.id)||d.savedWildlifeWalk||clone(safeWildlife);
  const air=extract(miccosukee.id)||extractAlt(miccosukee.id)||clone(miccosukee);
  d.savedTramRide=ride;d.savedWildlifeWalk=wildlife;
+ const movedLunch=d.tramPlan==='late'&&plan!=='late'?extract(picnicEverglades.id):null;
  const counter=d.activities.findIndex(a=>a.id===sharkWalk.id);
  const at=counter>=0?counter+1:Math.min(1,d.activities.length);
  if(plan==='airboat'){
    air.time=pivotAirboatTime;d.activities.splice(at,0,wildlife,air);
+ }else if(plan==='late'){
+   air.time=pivotAirboatTime;
+   // Lunch before the afternoon tram; keep the existing picnic's content and completion.
+   const lunch=extract(picnicEverglades.id);
+   d.activities.splice(at,0,wildlife,air,...(lunch?[lunch]:[]),ride);
  }else{
-   air.time=optionalAirboatTime;d.activities.splice(at,0,ride);d.alternatives.unshift(air);
+   air.time=optionalAirboatTime;d.activities.splice(at,0,wildlife,ride);d.alternatives.unshift(air);
  }
- d.tramPlan=plan;save();renderPlan();toast(plan==='airboat'?tr('Switched to Plan B','Przełączono na plan B'):tr('Switched to Plan A','Przełączono na plan A'));
+ if(movedLunch)d.activities.splice(at+2,0,movedLunch);
+ d.tramPlan=plan;save();renderPlan();toast(plan==='airboat'?tr('Switched to Plan B','Przełączono na plan B'):plan==='late'?tr('Airboat first; return early for the tram','Najpierw airboat; wróćcie wcześniej na tramwaj'):tr('Switched to Plan A','Przełączono na plan A'));
 }
 function toggleEdit(){editMode=!editMode;renderPlan()}
 function costItems(arr){return arr.filter(x=>x[2]>0)}
