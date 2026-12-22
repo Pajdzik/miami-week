@@ -1,4 +1,4 @@
-const CACHE='soflo-2026-v13';
+const CACHE='soflo-2026-v14';
 const urls=['./','./index.html','./style.css','./data.js','./app.js','./food-spots.js','./food-map.js','./manifest.webmanifest','./miami-icon-192.png','./miami-icon-512.png','./miami-icon-180.png','./miami-favicon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(urls)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

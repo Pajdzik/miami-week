@@ -2,7 +2,7 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:12,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:13,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
 function applyTramDecisionUpdate(v){
  const d=v.days[2];
@@ -179,12 +179,39 @@ function applyCutoffUpdate(v){
  v.version=12;
  return v;
 }
+function applyModernMiamiUpdate(v){
+ const updateDay=(idx,template,previousIds)=>{
+   const current=v.days[idx];
+   // Preserve a manually selected Kennedy Space Center replacement.
+   if(idx===7&&current.title?.en===kscDay.title.en){
+     if(current.previousPlan)current.previousPlan={...clone(template),activities:clone(template.activities),alternatives:clone(template.alternatives)};
+     return;
+   }
+   const known=new Set([...previousIds,...template.activities.map(x=>x.id),...template.alternatives.map(x=>x.id)]);
+   const old=new Map([...current.activities,...current.alternatives].map(x=>[x.id,x]));
+   const copyItem=x=>({...clone(x),done:!!old.get(x.id)?.done});
+   const custom=current.activities.filter(x=>!known.has(x.id));
+   const customAlt=current.alternatives.filter(x=>!known.has(x.id));
+   const main=template.activities.map(copyItem),alt=template.alternatives.map(copyItem);
+   if(custom.length)main.splice(Math.max(0,main.length-1),0,...custom);
+   v.days[idx]={...current,title:clone(template.title),area:clone(template.area),tag:clone(template.tag),summary:clone(template.summary),activities:main,alternatives:[...alt,...customAlt]};
+ };
+ updateDay(4,eveMiami,evePreviousIds);
+ updateDay(7,sundayMiami,sundayPreviousIds);
+ for(const l of [v.days[2].activities,v.days[2].alternatives]){
+   const x=l.find(y=>y.id===polishMarket.id);
+   if(x){x.title=clone(polishMarket.title);x.note=clone(polishMarket.note);}
+ }
+ for(const ticket of [vizcayaTicket,oceanicReservation])if(!v.tickets.some(x=>x.id===ticket.id))v.tickets.push(clone(ticket));
+ v.version=13;return v;
+}
 function migrate(v){
  if(!validState(v))return fresh();
- if(v.version===12)return v;
- if(v.version===11)return applyCutoffUpdate(v);
+ if(v.version===13)return v;
+ if(v.version===12)return applyModernMiamiUpdate(v);
+ if(v.version===11)return applyModernMiamiUpdate(applyCutoffUpdate(v));
  const updated=migratePrevious(v);
- return applyCutoffUpdate(updated.version===10?applyBreakfastUpdate(updated):updated);
+ return applyModernMiamiUpdate(applyCutoffUpdate(updated.version===10?applyBreakfastUpdate(updated):updated));
 }
 function migratePrevious(v){
  if(!validState(v))return fresh();
