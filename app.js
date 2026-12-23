@@ -2,7 +2,7 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:13,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:14,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
 function applyTramDecisionUpdate(v){
  const d=v.days[2];
@@ -205,13 +205,50 @@ function applyModernMiamiUpdate(v){
  for(const ticket of [vizcayaTicket,oceanicReservation])if(!v.tickets.some(x=>x.id===ticket.id))v.tickets.push(clone(ticket));
  v.version=13;return v;
 }
+function applyKeysNasaUpdate(v){
+ const coast=v.days[5],keys=v.days[6],sun=v.days[7];
+ const selectedNASA=sun.title?.en===kscDay.title.en;
+ const previous=[coast,keys,...(selectedNASA?[sun]:[])];
+ const existing=new Map(previous.flatMap(d=>[...d.activities,...d.alternatives]).map(x=>[x.id,x]));
+ const known=new Set([oldChristmasCoast,oldKeysDay,nasaSaturday].flatMap(d=>[...d.activities,...d.alternatives]).map(x=>x.id));
+ const custom=day=>[...day.activities,...day.alternatives].filter(x=>!known.has(x.id)&&!x.fixed&&x.id!=="christmas-mass-backup"&&x.id!=="restore-art-plan"&&x.id!=="ksc-optional");
+ const revised=(template,extras)=>{const day=clone(template);for(const item of [...day.activities,...day.alternatives]){item.done=!!existing.get(item.id)?.done;}const ids=new Set([...day.activities,...day.alternatives].map(x=>x.id));for(const item of extras){if(!ids.has(item.id)){day.alternatives.push(item);ids.add(item.id);}}return day;};
+ v.days[5]=revised(keysChristmas,[...custom(keys),...custom(coast)]);
+ v.days[6]=revised(nasaSaturday,selectedNASA?custom(sun):[]);
+ if(selectedNASA)v.days[7]=sun.previousPlan?clone(sun.previousPlan):clone(sundayMiami);
+ const sunday=v.days[7];
+ for(const list of [sunday.activities,sunday.alternatives]){
+   for(let i=list.length-1;i>=0;i--)if(["ksc-optional","restore-art-plan"].includes(list[i].id))list.splice(i,1);
+ }
+ if(sunday.summary?.en?.includes("Kennedy Space Center remain optional")||selectedNASA)sunday.summary=clone(sundayMiami.summary);
+ for(const list of [v.days[4].activities,v.days[4].alternatives]){
+   for(const item of list){
+     if(item.id===pasterka.id&&item.note){item.note.en=item.note.en.replace(" Christmas Day Polish Mass remains separate.","");item.note.pl=item.note.pl.replace(" Polska msza w Boże Narodzenie pozostaje oddzielnie.","");}
+     if(item.id===localPasterka.id&&item.note){item.note.en=item.note.en.replace(" Christmas Day Polish Mass is still at 3:30 PM.","");item.note.pl=item.note.pl.replace(" Polska msza 25.12 nadal o 15:30.","");}
+   }
+ }
+ const kt=v.tickets.find(x=>x.id==="ksc");
+ if(!kt)v.tickets.push(clone(saturdayKscTicket));
+ else if(kt.status==="consider"&&!kt.paid)Object.assign(kt,clone(saturdayKscTicket));
+ else if(kt.date!=="2026-12-26"){kt.notes=B((kt.notes?.en||"")+" Itinerary now targets Dec 26. Existing ticket date retained; contact provider to change it if necessary.",(kt.notes?.pl||"")+" Plan jest teraz na 26.12. Zachowano datę istniejącego biletu; skontaktujcie się z obsługą, jeśli trzeba ją zmienić.");}
+ v.tickets=v.tickets.filter(x=>x.id!=="water"||x.status!=="consider"||x.paid);
+ const wt=v.tickets.find(x=>x.id==="water");
+ if(wt)wt.notes=B((wt.notes?.en||"")+" No longer in the active itinerary; existing ticket retained, not canceled.",(wt.notes?.pl||"")+" Poza aktualnym planem; istniejący bilet zachowany, bez anulowania.");
+ v.version=14;return v;
+}
 function migrate(v){
  if(!validState(v))return fresh();
- if(v.version===13)return v;
- if(v.version===12)return applyModernMiamiUpdate(v);
- if(v.version===11)return applyModernMiamiUpdate(applyCutoffUpdate(v));
- const updated=migratePrevious(v);
- return applyModernMiamiUpdate(applyCutoffUpdate(updated.version===10?applyBreakfastUpdate(updated):updated));
+ if(v.version===14)return v;
+ if(v.version===13)return applyKeysNasaUpdate(v);
+ // Historical migrations expected the old Christmas coast and Keys template slots.
+ days[5]=oldChristmasCoast;days[6]=oldKeysDay;
+ let updated;
+ try{
+   if(v.version===12)updated=applyModernMiamiUpdate(v);
+   else if(v.version===11)updated=applyModernMiamiUpdate(applyCutoffUpdate(v));
+   else {const previous=migratePrevious(v);updated=applyModernMiamiUpdate(applyCutoffUpdate(previous.version===10?applyBreakfastUpdate(previous):previous));}
+ }finally{days[5]=keysChristmas;days[6]=nasaSaturday;}
+ return applyKeysNasaUpdate(updated);
 }
 function migratePrevious(v){
  if(!validState(v))return fresh();
@@ -230,7 +267,7 @@ function migratePrevious(v){
    revised.activities.push(...v.days[6].activities.filter(a=>!String(a.id).startsWith('ksc-')&&!revised.activities.some(n=>n.id===a.id)&&!a.fixed));
    v.days[6]=revised;
    v.days[7].alternatives=v.days[7].alternatives.filter(a=>a.id!=='keys-alternative'&&a.id!=='ksc-optional');
-   v.days[7].alternatives.push(clone(days[7].alternatives.find(a=>a.id==='ksc-optional')));
+   v.days[7].alternatives.push(clone(oldKscAlternative));
    v.days[7].activities=v.days[7].activities.filter(a=>a.id!=='keys-alternative');
    const ticket=v.tickets.find(r=>r.id==='ksc');
    if(ticket?.status==='consider'&&!ticket.paid)Object.assign(ticket,clone(tickets.find(r=>r.id==='ksc')));
