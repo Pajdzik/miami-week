@@ -2,7 +2,7 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:15,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:16,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
 function applyTramDecisionUpdate(v){
  const d=v.days[2];
@@ -258,10 +258,21 @@ function applyLocalMassUpdate(v){
  }
  v.version=15;return v;
 }
+function applyRestoredPolishMass(v){
+ const day=v.days[4],ids=new Set([pasterka.id,localPasterka.id]);
+ const wasDone=[...day.activities,...day.alternatives].some(x=>ids.has(x.id)&&x.done);
+ day.activities=day.activities.filter(x=>!ids.has(x.id));
+ day.alternatives=day.alternatives.filter(x=>!ids.has(x.id));
+ day.activities.push({...clone(polishPasterkaRestored),done:wasDone});
+ day.summary=clone(polishEveSummary);
+ for(const item of [...day.activities,...day.alternatives])restorePolishMassNotes(item);
+ v.version=16;return v;
+}
 function migrate(v){
  if(!validState(v))return fresh();
- if(v.version===15)return v;
- return applyLocalMassUpdate(migrateBeforeLocalMass(v));
+ if(v.version===16)return v;
+ if(v.version===15)return applyRestoredPolishMass(v);
+ return applyRestoredPolishMass(migrateBeforeLocalMass(v));
 }
 function migrateBeforeLocalMass(v){
  if(!validState(v))return fresh();

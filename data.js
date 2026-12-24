@@ -444,3 +444,23 @@ const localMassDinnerNote=B("Return to Miami Beach after dinner. No longer need 
 eveDinner.note=B(eveDinner.note.en.replace("Leave dinner by 8:45 PM for Mass.",localMassDinnerNote.en),eveDinner.note.pl.replace("Wyjście najpóźniej o 20:45 na Pasterkę.",localMassDinnerNote.pl));
 seaWatchAlt.note=B(seaWatchAlt.note.en.replace("Allow extra time to drive to Pompano for Mass.",localMassDinnerNote.en),seaWatchAlt.note.pl.replace("Zostawcie zapas na dojazd na Pasterkę do Pompano.",localMassDinnerNote.pl));
 seaWatchAlt.travel=B("Return to Miami Beach after dinner; allow holiday traffic.","Po kolacji wróćcie do Miami Beach; uwzględnijcie ruch świąteczny.");
+
+// Restore the Polish Pasterka in Pompano Beach by request.
+const polishPasterkaRestored={...copyTripDay(pasterka),note:B("Polish parish's 2026 holiday schedule: Pasterka at 10 PM and midnight. Choose 10 PM. Arrive by 9:15–9:30 PM for seating and parking; midnight in the same church is the backup. If coming from Miami Beach after dinner, leave by about 8 PM (allow extra holiday traffic).","Świąteczny plan polskiej parafii 2026: Pasterka o 22:00 i o północy. Wybierzcie 22:00. Przyjazd do 21:15–21:30 na miejsce i parking; północ w tym samym kościele jako alternatywa. Jeśli jedziecie po kolacji z Miami Beach, wyjedźcie ok. 20:00 (zapas na świąteczne korki)."),travel:B("From Oceanic ~7–15 min; from Mid-Beach ~50–75 min (~36 mi), longer with holiday traffic. Follow church parking signs.","Z Oceanic ok. 7–15 min; z Mid-Beach ok. 50–75 min (58 km), dłużej przy świątecznym ruchu. Kierujcie się oznakowaniem parkingowym przy kościele.")};
+const polishEveSummary=B("Historic Miami, seafood Wigilia, then Polish Pasterka at 10 PM in Pompano Beach. Arrive by 9:15–9:30 PM. No separate Christmas Day Mass.","Historyczne Miami, rybna Wigilia, potem polska Pasterka o 22:00 w Pompano Beach. Przyjazd do 21:15–21:30. Bez osobnej mszy w Boże Narodzenie.");
+const polishDinnerNote=B("After dinner, head to the Polish Mission in Pompano Beach; aim to arrive by 9:15–9:30 PM for the 10 PM Mass. If dining near Miami Beach, leave by about 8 PM.","Po kolacji jedźcie do Polskiej Misji w Pompano Beach; przyjazd do 21:15–21:30 na Pasterkę o 22:00. Jeśli kolacja w okolicy Miami Beach, wyjedźcie ok. 20:00.");
+const restorePolishMassNotes=item=>{
+ if(item.id===eveDinner.id&&item.note){
+ item.note.en=item.note.en.replace(localMassDinnerNote.en,polishDinnerNote.en).replace("Leave dinner by 8:45 PM for Mass.",polishDinnerNote.en);
+ item.note.pl=item.note.pl.replace(localMassDinnerNote.pl,polishDinnerNote.pl).replace("Wyjście najpóźniej o 20:45 na Pasterkę.",polishDinnerNote.pl);
+ }
+ if(item.id===seaWatchAlt.id&&item.note){
+ item.note.en=item.note.en.replace(localMassDinnerNote.en,polishDinnerNote.en).replace("Allow extra time to drive to Pompano for Mass.",polishDinnerNote.en);
+ item.note.pl=item.note.pl.replace(localMassDinnerNote.pl,polishDinnerNote.pl).replace("Zostawcie zapas na dojazd na Pasterkę do Pompano.",polishDinnerNote.pl);
+ if(item.travel?.en?.startsWith("Return to Miami Beach after dinner"))item.travel=B("Sea Watch → Polish Mission ~5–6 mi / 15–25 min; allow holiday traffic.","Sea Watch–Polska Misja ok. 8–10 km / 15–25 min; uwzględnijcie ruch świąteczny.");
+ }
+};
+eveMiami.summary=polishEveSummary;
+eveMiami.activities=eveMiami.activities.map(x=>x.id===pasterka.id?polishPasterkaRestored:x);
+eveMiami.alternatives=eveMiami.alternatives.filter(x=>x.id!==localPasterka.id);
+for(const item of [...eveMiami.activities,...eveMiami.alternatives])restorePolishMassNotes(item);
