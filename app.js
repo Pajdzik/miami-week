@@ -2,7 +2,7 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:16,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:17,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
 function applyTramDecisionUpdate(v){
  const d=v.days[2];
@@ -268,7 +268,48 @@ function applyRestoredPolishMass(v){
  for(const item of [...day.activities,...day.alternatives])restorePolishMassNotes(item);
  v.version=16;return v;
 }
+function applyCompressedMiami(v){
+ const changed=[4,7,8],oldTemplates=[compressOldEve,compressOldSunday,compressOldDeparture],allTemplates=[...oldTemplates,...changed.map(i=>days[i])];
+ const known=new Set(allTemplates.flatMap(day=>[...day.activities,...day.alternatives]).map(x=>x.id));known.add(localPasterka.id);known.add("ksc-optional");known.add("restore-art-plan");
+ const records=changed.flatMap(i=>[...v.days[i].activities,...v.days[i].alternatives]),prev=new Map(records.map(x=>[x.id,x]));
+ const priorDinner=prev.get(eveDinner.id),oceanicKnown=v.tickets.find(t=>t.id===oceanicReservation.id);
+ const hasCustomDinner=priorDinner?.place&&priorDinner.place!==compressOldEve.activities.find(x=>x.id===eveDinner.id)?.place;
+ const actualOceanic=!!oceanicKnown&&(oceanicKnown.paid>0||["booked","confirmed"].includes(oceanicKnown.status));
+ for(const idx of changed){
+   const prior=v.days[idx],template=days[idx],updated=clone(template);
+   for(const item of [...updated.activities,...updated.alternatives])if(prev.has(item.id))item.done=!!prev.get(item.id).done;
+   if(idx===4){const beach=updated.activities.find(x=>x.id===completedBeach.id);beach.done=true;
+     if((hasCustomDinner||actualOceanic)&&priorDinner){
+       const p=updated.activities.find(x=>x.id===eveDinner.id);
+       Object.assign(p,{title:clone(priorDinner.title),place:priorDinner.place,time:priorDinner.time,source:priorDinner.source,done:!!priorDinner.done,note:B((priorDinner.note?.en||"")+" If dining south of Hallandale, reach Gulfstream around 7:40 PM; if already north, skip the detour.",(priorDinner.note?.pl||"")+" Jeśli kolacja na południe od Hallandale, przyjazd do Gulfstream ok. 19:40; jeśli już na północ, pomińcie objazd.")});
+     }
+   }
+   const extraAct=prior.activities.filter(x=>!known.has(x.id)&&!x.fixed),extraAlt=prior.alternatives.filter(x=>!known.has(x.id)&&!x.fixed);
+   const before=idx===4?updated.activities.findIndex(x=>x.id===pasterka.id):idx===8?updated.activities.findIndex(x=>x.id===departAirport.id):updated.activities.length;
+   updated.activities.splice(before<0?updated.activities.length:before,0,...extraAct);
+   updated.alternatives.push(...extraAlt);
+   v.days[idx]=updated;
+ }
+ const keyDay=v.days[5];
+ for(const l of [keyDay.activities,keyDay.alternatives])for(const item of l){
+   if(item.id===compressedKeysPark.id&&!item.note.en.includes("Gale Watch"))item.note=B(item.note.en+" "+keysMarineNote.en,item.note.pl+" "+keysMarineNote.pl);
+   if(item.id===compressedTarpon.id&&item.note.en.includes("Official Christmas Day hours"))item.note=clone(compressedTarpon.note);
+ }
+ for(const x of [keysPieMac,keysPieSundowners])if(![...keyDay.activities,...keyDay.alternatives].some(i=>i.id===x.id))keyDay.alternatives.push(clone(x));
+ const viz=v.tickets.find(t=>t.id===compressedVizTicket.id);
+ if(!viz)v.tickets.push(clone(compressedVizTicket));
+ else if(viz.status==="consider"&&!viz.paid)Object.assign(viz,clone(compressedVizTicket));
+ else if(viz.date!=="2026-12-27")viz.notes=B((viz.notes?.en||"")+" Visit moved to Dec 27. Existing reservation date kept; contact Vizcaya about changing missed tickets.",(viz.notes?.pl||"")+" Wizyta przeniesiona na 27.12. Data istniejącej rezerwacji zachowana; skontaktujcie się z Vizcaya w sprawie zmiany.");
+ if(oceanicKnown?.status==="consider"&&!oceanicKnown.paid)Object.assign(oceanicKnown,clone(compressedDinnerTicket));
+ v.version=17;return v;
+}
 function migrate(v){
+ if(!validState(v))return fresh();
+ if(v.version===17)return v;
+ if(v.version===16)return applyCompressedMiami(v);
+ return applyCompressedMiami(migrateBeforeCompression(v));
+}
+function migrateBeforeCompression(v){
  if(!validState(v))return fresh();
  if(v.version===16)return v;
  if(v.version===15)return applyRestoredPolishMass(v);
