@@ -2,7 +2,7 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:14,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:15,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
 function applyTramDecisionUpdate(v){
  const d=v.days[2];
@@ -236,7 +236,34 @@ function applyKeysNasaUpdate(v){
  if(wt)wt.notes=B((wt.notes?.en||"")+" No longer in the active itinerary; existing ticket retained, not canceled.",(wt.notes?.pl||"")+" Poza aktualnym planem; istniejący bilet zachowany, bez anulowania.");
  v.version=14;return v;
 }
+function applyLocalMassUpdate(v){
+ const day=v.days[4],massIds=new Set([pasterka.id,localPasterka.id]);
+ const wasDone=[...day.activities,...day.alternatives].some(x=>massIds.has(x.id)&&x.done);
+ day.activities=day.activities.filter(x=>!massIds.has(x.id));
+ day.alternatives=day.alternatives.filter(x=>!massIds.has(x.id));
+ day.activities.push({...clone(miamiMidnightMass),done:wasDone});
+ day.summary=clone(revisedEveSummary);
+ for(const list of [day.activities,day.alternatives]){
+   for(const item of list){
+     if(item.id===eveDinner.id&&item.note){
+       item.note.en=item.note.en.replace("Leave dinner by 8:45 PM for Mass.",localMassDinnerNote.en);
+       item.note.pl=item.note.pl.replace("Wyjście najpóźniej o 20:45 na Pasterkę.",localMassDinnerNote.pl);
+     }
+     if(item.id===seaWatchAlt.id&&item.note){
+       item.note.en=item.note.en.replace("Allow extra time to drive to Pompano for Mass.",localMassDinnerNote.en);
+       item.note.pl=item.note.pl.replace("Zostawcie zapas na dojazd na Pasterkę do Pompano.",localMassDinnerNote.pl);
+       if(item.travel?.en?.includes("Polish mission"))item.travel=clone(seaWatchAlt.travel);
+     }
+   }
+ }
+ v.version=15;return v;
+}
 function migrate(v){
+ if(!validState(v))return fresh();
+ if(v.version===15)return v;
+ return applyLocalMassUpdate(migrateBeforeLocalMass(v));
+}
+function migrateBeforeLocalMass(v){
  if(!validState(v))return fresh();
  if(v.version===14)return v;
  if(v.version===13)return applyKeysNasaUpdate(v);
