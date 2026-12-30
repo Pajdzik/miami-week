@@ -8,10 +8,10 @@ const foodSpots = [
     "category": "latin",
     "price": "$$",
     "note": {
-      "en": "Cuban sandwiches, cafecito and guava with cheese. Today’s breakfast.",
-      "pl": "Kanapki kubańskie, cafecito i gujawa z serem. Dzisiejsze śniadanie."
+      "en": "Cuban sandwiches, cafecito and guava with cheese. A casual breakfast or lunch stop.",
+      "pl": "Kanapki kubańskie, cafecito i gujawa z serem. Swobodna propozycja na śniadanie lub lunch."
     },
-    "source": "personal",
+    "source": "guide",
     "number": 1
   },
   {

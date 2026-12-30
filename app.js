@@ -2,7 +2,7 @@
 const KEY='soflo-trip-2026-v2';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const get=(key, fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
-const fresh=()=>({version:17,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
+const fresh=()=>({version:18,lang:'en',days:clone(days),tickets:clone(tickets),food:clone(foodList),settings:clone(defaultSettings)});
 function validState(v){return v&&Array.isArray(v.days)&&v.days.length===9&&v.days.every((d,i)=>d.date===days[i].date&&Array.isArray(d.activities)&&Array.isArray(d.alternatives))&&Array.isArray(v.tickets)&&Array.isArray(v.food)&&v.settings;}
 function applyTramDecisionUpdate(v){
  const d=v.days[2];
@@ -278,7 +278,7 @@ function applyCompressedMiami(v){
  for(const idx of changed){
    const prior=v.days[idx],template=days[idx],updated=clone(template);
    for(const item of [...updated.activities,...updated.alternatives])if(prev.has(item.id))item.done=!!prev.get(item.id).done;
-   if(idx===4){const beach=updated.activities.find(x=>x.id===completedBeach.id);beach.done=true;
+   if(idx===4){
      if((hasCustomDinner||actualOceanic)&&priorDinner){
        const p=updated.activities.find(x=>x.id===eveDinner.id);
        Object.assign(p,{title:clone(priorDinner.title),place:priorDinner.place,time:priorDinner.time,source:priorDinner.source,done:!!priorDinner.done,note:B((priorDinner.note?.en||"")+" If dining south of Hallandale, reach Gulfstream around 7:40 PM; if already north, skip the detour.",(priorDinner.note?.pl||"")+" Jeśli kolacja na południe od Hallandale, przyjazd do Gulfstream ok. 19:40; jeśli już na północ, pomińcie objazd.")});
@@ -292,7 +292,7 @@ function applyCompressedMiami(v){
  }
  const keyDay=v.days[5];
  for(const l of [keyDay.activities,keyDay.alternatives])for(const item of l){
-   if(item.id===compressedKeysPark.id&&!item.note.en.includes("Gale Watch"))item.note=B(item.note.en+" "+keysMarineNote.en,item.note.pl+" "+keysMarineNote.pl);
+   if(item.id===compressedKeysPark.id&&!item.note.en.includes("Check NOAA marine conditions"))item.note=B(item.note.en+" "+keysMarineNote.en,item.note.pl+" "+keysMarineNote.pl);
    if(item.id===compressedTarpon.id&&item.note.en.includes("Official Christmas Day hours"))item.note=clone(compressedTarpon.note);
  }
  for(const x of [keysPieMac,keysPieSundowners])if(![...keyDay.activities,...keyDay.alternatives].some(i=>i.id===x.id))keyDay.alternatives.push(clone(x));
@@ -305,7 +305,7 @@ function applyCompressedMiami(v){
 }
 function migrate(v){
  if(!validState(v))return fresh();
- if(v.version===17)return v;
+ if(v.version===17||v.version===18)return v;
  if(v.version===16)return applyCompressedMiami(v);
  return applyCompressedMiami(migrateBeforeCompression(v));
 }
@@ -368,16 +368,18 @@ function migratePrevious(v){
  newState.tickets.push(...v.tickets.filter(r=>!r.fixed&&!newState.tickets.some(n=>n.id===r.id)));
  return applyChristmasUpdate(newState);
 }
-function protectReserved(v){
- const fixed=days[3].activities.find(a=>a.fixed), day=v.days[3];
- for(const d of v.days){d.alternatives=d.alternatives.filter(a=>!a.fixed&&a.id!==fixed.id);if(d!==day)d.activities=d.activities.filter(a=>!a.fixed&&a.id!==fixed.id)}
- const pos=day.activities.findIndex(a=>a.id===fixed.id||a.fixed), done=pos>=0&&day.activities[pos].done;
- day.activities=day.activities.filter(a=>!a.fixed&&a.id!==fixed.id);
- day.activities.splice(pos>=0?Math.min(pos,day.activities.length):Math.min(2,day.activities.length),0,{...clone(fixed),done:!!done});
- v.tickets=v.tickets.filter(r=>!r.fixed);
+// Replace the old locked sample activity, while leaving private device-local entries intact.
+function applyPublicDefaults(v){
+ const example=days[3].activities.find(a=>a.id==="day3-a2");
+ for(const day of v.days){
+  for(const key of ["activities","alternatives"]){
+   day[key]=day[key].map(a=>a.id===example.id&&a.fixed?{...clone(example),done:!!a.done}:a);
+  }
+ }
+ v.version=18;
  return v;
 }
-let state=protectReserved(migrate(get(KEY,null)||get('soflo-trip-2026-v1',null)));
+let state=applyPublicDefaults(migrate(get(KEY,null)||get('soflo-trip-2026-v1',null)));
 state.settings={...defaultSettings,...state.settings};state.lang=state.lang==='pl'?'pl':'en';
 try{localStorage.setItem(KEY,JSON.stringify(state));localStorage.removeItem('soflo-trip-2026-v1');localStorage.removeItem('soflo-marine-v1')}catch{}
 let tab='plan', editMode=false, weatherExpanded=false;
@@ -402,14 +404,14 @@ function setToday(){const idx=state.days.findIndex(d=>d.date===today);selectDay(
 const btn=(label,action,cls='',disabled=false)=>'<button type="button" class="btn '+cls+'" '+(disabled?'disabled ':'')+'onclick="'+action+'">'+esc(label)+'</button>';
 function render(){
  document.documentElement.lang=state.lang;
- $('subtitle').textContent=tr('December 20–28, 2026 · 4 adults · rental car','20–28 grudnia 2026 · 4 dorosłych · wynajęte auto');
+ $('subtitle').textContent=tr('Example holiday itinerary · December 20–28, 2026','Przykładowy plan świąteczny · 20–28 grudnia 2026');
  $('en').classList.toggle('active',state.lang==='en');$('pl').classList.toggle('active',state.lang==='pl');
  $('tabs').innerHTML=[['plan','Itinerary','Plan'],['week','Overview','Przegląd'],['tickets','Bookings','Rezerwacje'],['food','Food','Kuchnia'],['foodmap','Food map','Mapa jedzenia'],['settings','Trip','Podróż']].map(([key,en,pl])=>'<button class="'+(key===tab?'active':'')+'" onclick="go(\''+key+'\')">'+tr(en,pl)+'</button>').join('');
  if(tab==='plan')renderPlan();else if(tab==='week')renderWeek();else if(tab==='tickets')renderTickets();else if(tab==='food')renderFood();else if(tab==='foodmap')renderFoodMap();else renderSettings();
  $('footer').innerHTML=tr('EST · Costs and travel times are estimates.','EST · Koszty i czasy przejazdów to szacunki.')+'<br>'+tr('Progress stays on this device.','Postępy zapisują się na tym urządzeniu.');
 }
 function parkingCard(){
- return '<section class="card parking-card"><h3>'+tr('Parking near Mid-Beach','Parking przy Mid-Beach')+'</h3>'+homeParking.map((p,i)=>'<div class="parking-option"><div class="row space"><strong>'+esc(p.name)+'</strong>'+(i===0?'<span class="tag">'+tr('Overnight','Na noc')+'</span>':'')+'</div><div class="muted small">'+esc(p.place)+'</div><p class="small">'+esc(t(p.note))+'</p>'+mapLinks(p.place)+'<div class="small">'+link(p.source,tr('Official rates','Oficjalne stawki'),'small')+'</div></div>').join('')+'</section>'
+ return '<section class="card parking-card"><h3>'+tr('Miami Beach parking guide','Parking w Miami Beach')+'</h3>'+homeParking.map((p,i)=>'<div class="parking-option"><div class="row space"><strong>'+esc(p.name)+'</strong>'+'</div><div class="muted small">'+esc(p.place)+'</div><p class="small">'+esc(t(p.note))+'</p>'+mapLinks(p.place)+'<div class="small">'+link(p.source,tr('Official rates','Oficjalne stawki'),'small')+'</div></div>').join('')+'</section>'
 }
 function renderPlan(){
  const d=state.days[dayIndex], done=d.activities.filter(a=>a.done).length, next=d.activities.find(a=>!a.done), pct=d.activities.length?100*done/d.activities.length:100;
@@ -507,10 +509,10 @@ function deleteTicket(i){if(state.tickets[i].fixed)return;if(confirm(tr('Delete 
 function renderFood(){$('main').innerHTML='<section class="card"><div class="heading-row"><div><div class="kicker">'+tr('Taste South Florida','Spróbuj Florydy')+'</div><h2>'+tr('Local food bucket list','Lista lokalnych smaków')+'</h2></div>'+btn('+ '+tr('Add','Dodaj'),'addFood()','primary')+'</div>'+state.food.map((f,i)=>'<div class="food-row '+(f.done?'checked':'')+'"><input class="check" type="checkbox" '+(f.done?'checked ':'')+'onchange="foodCheck('+i+',this.checked)" aria-label="'+esc(t(f.title))+'"><div style="flex:1"><strong>'+esc(t(f.title))+'</strong><div class="muted small">'+esc(f.place)+'</div></div>'+btn(tr('Edit','Edytuj'),'addFood('+i+')')+'</div>').join('')+'</section>'}
 function foodCheck(i,v){state.food[i].done=v;save();renderFood()}
 function addFood(i=-1){const f=state.food[i]||{id:crypto.randomUUID(),title:B('',''),place:'',done:false};modal(tr('Food to try','Danie do spróbowania'),fld('en','Name (EN)',f.title.en,'text','required')+fld('pl','Nazwa (PL)',f.title.pl)+fld('place',tr('Place','Miejsce'),f.place),v=>{const x={...f,title:B(v.en,v.pl||v.en),place:v.place};if(i<0)state.food.push(x);else state.food[i]=x})}
-function renderSettings(){const d=state.settings;$('main').innerHTML=parkingCard()+'<section class="card"><h2>'+tr('Trip details','Szczegóły podróży')+'</h2><div class="field"><label>'+tr('Accommodation','Zakwaterowanie')+'</label><strong>'+esc(d.lodging||tr('Not provided','Brak'))+'</strong>'+mapLinks(d.lodging)+'</div><div class="field"><label>'+tr('Departure','Wylot')+'</label><strong>'+esc(d.departureAirport||'—')+' · '+esc(d.departureTime||'—')+'</strong></div><div class="field"><label>'+tr('Checkout','Wymeldowanie')+'</label><strong>'+esc(d.checkout||tr('Not provided','Nie podano'))+'</strong></div><p>'+esc(d.notes)+'</p>'+btn(tr('Edit trip details','Edytuj szczegóły'),'editSettings()','primary')+'</section><section class="card"><h3>'+tr('Install on iPhone','Zainstaluj na iPhone')+'</h3><p>'+tr('Open this site in Safari, tap Share, select Add to Home Screen, then Add. After opening once online, the itinerary can work offline; fresh weather, maps and tickets require internet.','Otwórz stronę w Safari, wybierz Udostępnij, Dodaj do ekranu początkowego, a następnie Dodaj. Po pierwszym otwarciu online plan działa offline; świeża pogoda, mapy i bilety wymagają internetu.')+'</p></section><section class="card"><h3>'+tr('Backup / transfer','Kopia / przenoszenie')+'</h3><p class="muted">'+tr('Changes are stored on this device, not synced between phones. Export a backup and import it on another device.','Zmiany zapisują się na tym urządzeniu, bez synchronizacji między telefonami. Eksportuj kopię i importuj na innym urządzeniu.')+'</p><div class="row">'+btn(tr('Export JSON','Eksport JSON'),'exportBackup()')+btn(tr('Import JSON','Import JSON'),'document.getElementById(\'importfile\').click()')+'<input type="file" accept=".json,application/json" id="importfile" class="hidden" onchange="importBackup(this)">'+btn(tr('Reset trip','Resetuj plan'),'resetTrip()','danger')+'</div></section><details class="card sources"><summary>'+tr('Planning sources','Źródła planu')+'</summary><p class="small muted">'+tr('Checked December 20–21, 2026. Attraction schedules and holiday closures can change. Restaurant holiday hours must be confirmed directly.','Sprawdzone 20–21 grudnia 2026. Godziny atrakcji i zamknięcia mogą się zmienić. Świąteczne godziny restauracji potwierdźcie bezpośrednio.')+'</p><ul>'+[[KSC.hours,'Kennedy Space Center hours'],[KSC.bus,'KSC bus tour queue'],[KSC.tickets,'KSC tickets'],[S.nps,'Everglades fees / nonresident entry'],[S.hours,'Everglades hours'],[S.tram,'Shark Valley Tram'],[S.airboat,'Miccosukee Airboat Rides'],['https://www.nps.gov/ever/planyourvisit/conditions.htm','Everglades conditions'],[S.parking,'Miami Beach parking'],[S.flparking,'Fort Lauderdale parking'],[S.walls,'Wynwood Walls'],[S.waterTaxi,'Water Taxi'],[S.birch,'Hugh Taylor Birch State Park'],[S.north,'North Beach Oceanside Park'],[S.pennekamp,'John Pennekamp State Park'],[S.pamm,'Pérez Art Museum'],[S.holiday,'Luminosa / Jungle Island'],[S.marine,'NOAA coastal marine forecasts'],[S.beach,'NWS beach forecast'],['https://open-meteo.com/','Open-Meteo weather']].map(([u,l])=>'<li>'+link(u,l,'')+'</li>').join('')+'</ul></details>'}
+function renderSettings(){const d=state.settings;$('main').innerHTML=parkingCard()+'<section class="card"><h2>'+tr('Trip details','Szczegóły podróży')+'</h2><div class="field"><label>'+tr('Accommodation','Zakwaterowanie')+'</label><strong>'+esc(d.lodging||tr('Not provided','Brak'))+'</strong>'+mapLinks(d.lodging)+'</div><div class="field"><label>'+tr('Departure','Wylot')+'</label><strong>'+esc(d.departureAirport||'—')+' · '+esc(d.departureTime||'—')+'</strong></div><div class="field"><label>'+tr('Checkout','Wymeldowanie')+'</label><strong>'+esc(d.checkout||tr('Not provided','Nie podano'))+'</strong></div><p>'+esc(d.notes)+'</p>'+btn(tr('Edit trip details','Edytuj szczegóły'),'editSettings()','primary')+'</section><section class="card"><h3>'+tr('Install on iPhone','Zainstaluj na iPhone')+'</h3><p>'+tr('Open this site in Safari, tap Share, select Add to Home Screen, then Add. After opening once online, the itinerary can work offline; fresh weather, maps and tickets require internet.','Otwórz stronę w Safari, wybierz Udostępnij, Dodaj do ekranu początkowego, a następnie Dodaj. Po pierwszym otwarciu online plan działa offline; świeża pogoda, mapy i bilety wymagają internetu.')+'</p></section><section class="card"><h3>'+tr('Backup / transfer','Kopia / przenoszenie')+'</h3><p class="muted">'+tr('Changes are stored on this device, not synced between phones. Exported backups may include private details; keep them private.','Zmiany zapisują się na tym urządzeniu, bez synchronizacji między telefonami. Wyeksportowana kopia może zawierać dane prywatne; nie udostępniajcie jej publicznie.')+'</p><div class="row">'+btn(tr('Export JSON','Eksport JSON'),'exportBackup()')+btn(tr('Import JSON','Import JSON'),'document.getElementById(\'importfile\').click()')+'<input type="file" accept=".json,application/json" id="importfile" class="hidden" onchange="importBackup(this)">'+btn(tr('Reset trip','Resetuj plan'),'resetTrip()','danger')+'</div></section><details class="card sources"><summary>'+tr('Planning sources','Źródła planu')+'</summary><p class="small muted">'+tr('Checked December 20–21, 2026. Attraction schedules and holiday closures can change. Restaurant holiday hours must be confirmed directly.','Sprawdzone 20–21 grudnia 2026. Godziny atrakcji i zamknięcia mogą się zmienić. Świąteczne godziny restauracji potwierdźcie bezpośrednio.')+'</p><ul>'+[[KSC.hours,'Kennedy Space Center hours'],[KSC.bus,'KSC bus tour queue'],[KSC.tickets,'KSC tickets'],[S.nps,'Everglades fees / nonresident entry'],[S.hours,'Everglades hours'],[S.tram,'Shark Valley Tram'],[S.airboat,'Miccosukee Airboat Rides'],['https://www.nps.gov/ever/planyourvisit/conditions.htm','Everglades conditions'],[S.parking,'Miami Beach parking'],[S.flparking,'Fort Lauderdale parking'],[S.walls,'Wynwood Walls'],[S.waterTaxi,'Water Taxi'],[S.birch,'Hugh Taylor Birch State Park'],[S.north,'North Beach Oceanside Park'],[S.pennekamp,'John Pennekamp State Park'],[S.pamm,'Pérez Art Museum'],[S.holiday,'Luminosa / Jungle Island'],[S.marine,'NOAA coastal marine forecasts'],[S.beach,'NWS beach forecast'],['https://open-meteo.com/','Open-Meteo weather']].map(([u,l])=>'<li>'+link(u,l,'')+'</li>').join('')+'</ul></details>'}
 function editSettings(){const d=state.settings;modal(tr('Trip details','Szczegóły podróży'),fld('lodging',tr('Accommodation address','Adres noclegu'),d.lodging)+fld('departureAirport',tr('Departure airport','Lotnisko'),d.departureAirport)+fld('departureTime',tr('Departure time','Godzina wylotu'),d.departureTime)+fld('checkout',tr('Checkout time','Wymeldowanie'),d.checkout)+area('notes',tr('Notes','Notatki'),d.notes),f=>{state.settings=f})}
 function exportBackup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.download='south-florida-trip-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-async function importBackup(input){const file=input.files?.[0];if(!file)return;try{const incoming=JSON.parse(await file.text());if(!validState(incoming))throw Error('format');const next=protectReserved(migrate(incoming));if(!confirm(tr('Replace local changes with backup?','Zastąpić lokalne zmiany kopią?')))return;state=next;state.lang=state.lang==='pl'?'pl':'en';save();render();toast(tr('Imported','Zaimportowano'))}catch{toast(tr('Invalid backup','Nieprawidłowa kopia'))}}
+async function importBackup(input){const file=input.files?.[0];if(!file)return;try{const incoming=JSON.parse(await file.text());if(!validState(incoming))throw Error('format');const next=applyPublicDefaults(migrate(incoming));if(!confirm(tr('Replace local changes with backup?','Zastąpić lokalne zmiany kopią?')))return;state=next;state.lang=state.lang==='pl'?'pl':'en';save();render();toast(tr('Imported','Zaimportowano'))}catch{toast(tr('Invalid backup','Nieprawidłowa kopia'))}}
 function resetTrip(){if(!confirm(tr('Reset all local edits and completed activities?','Usunąć wszystkie lokalne zmiany i ukończone aktywności?')))return;const lang=state.lang;state=fresh();state.lang=lang;save();render()}
 // Forecasts are fetched from public data services on the user's device. Cache only successful responses.
 const wxCache=get('soflo-wx-v2',{}), beachCache=get('soflo-beach-v1',{});
